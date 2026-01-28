@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Controle de Gastos</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body class="bg-slate-100 min-h-screen p-6">
+
+  <div class="max-w-xl mx-auto bg-white p-6 rounded-xl shadow">
+    <h1 class="text-2xl font-bold mb-4">Controle de Gastos</h1>
+
+    <!-- LOGIN -->
+    <div id="auth-box" class="space-y-3">
+      <input id="email" type="email" placeholder="Email"
+        class="w-full border p-2 rounded" />
+      <input id="password" type="password" placeholder="Senha"
+        class="w-full border p-2 rounded" />
+      <button onclick="login()"
+        class="w-full bg-emerald-500 text-white p-2 rounded">
+        Entrar / Criar Conta
+      </button>
+    </div>
+
+    <!-- APP -->
+    <div id="app" class="hidden mt-6 space-y-4">
+
+      <input id="desc" placeholder="Descrição"
+        class="w-full border p-2 rounded" />
+      <input id="value" type="number" placeholder="Valor"
+        class="w-full border p-2 rounded" />
+
+      <button onclick="addExpense()"
+        class="w-full bg-blue-500 text-white p-2 rounded">
+        Salvar Despesa
+      </button>
+
+      <ul id="list" class="space-y-2"></ul>
+
+      <button onclick="logout()"
+        class="text-sm text-red-500 underline">
+        Sair
+      </button>
+    </div>
+  </div>
+
+<script>
+  const sb = window.supabase.createClient(
+    "https://eeowtzllnutegjwcfbsk.supabase.co",
+    "sb_publishable_UVeltCNiz-fHqsQbjNMA5Q_mkfMXMoC"
+  );
+
+  let user = null;
+
+  async function login() {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value.trim();
+
+    if (!email || !password) {
+      alert("Preencha email e senha");
+      return;
+    }
+
+    // tenta login
+    const { error: loginError } =
+      await sb.auth.signInWithPassword({ email, password });
+
+    // se falhar, tenta cadastro
+    if (loginError) {
+      const { error: signupError } =
+        await sb.auth.signUp({ email, password });
+
+      if (signupError) {
+        alert("Erro: " + signupError.message);
+        return;
+      }
+    }
+
+    await checkUser();
+  }
+
+  async function checkUser() {
+    const { data } = await sb.auth.getUser();
+
+    if (!data.user) {
+      console.log("Usuário não autenticado");
+      return;
+    }
+
+    user = data.user;
+    document.getElementById("auth-box").classList.add("hidden");
+    document.getElementById("app").classList.remove("hidden");
+    loadExpenses();
+  }
+
+  async function addExpense() {
+    if (!user) {
+      alert("Usuário não autenticado");
+      return;
+    }
+
+    const desc = document.getElementById("desc").value;
+    const value = parseFloat(document.getElementById("value").value);
+
+    if (!desc || !value) {
+      alert("Preencha descrição e valor");
+      return;
+    }
+
+    const { error } = await sb.from("expenses").insert({
+      description: desc,
+      value,
+      user_id: user.id
+    });
+
+    if (error) {
+      alert("Erro ao salvar despesa: " + error.message);
+      return;
+    }
+
+    document.getElementById("desc").value = "";
+    document.getElementById("value").value = "";
+
+    loadExpenses();
+  }
+
+  async function loadExpenses() {
+    const { data, error } = await sb
+      .from("expenses")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("id", { ascending: false });
+
+    if (error) {
+      console.error(error);
+      return;
+    }
+
+    const list = document.getElementById("list");
+    list.innerHTML = "";
+
+    data.forEach(e => {
+      const li = document.createElement("li");
+      li.className = "border p-2 rounded";
+      li.textContent = `${e.description} — R$ ${e.value}`;
+      list.appendChild(li);
+    });
+  }
+
+  async function logout() {
+    await sb.auth.signOut();
+    location.reload();
+  }
+
+  checkUser();
+</script>
+
+</body>
+</html>
